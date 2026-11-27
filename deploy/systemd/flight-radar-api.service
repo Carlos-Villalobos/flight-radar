@@ -1,0 +1,16 @@
+# Read-only API for the n8n agent. Template: scripts/install_systemd.sh replaces __DIR__ and __USER__.
+[Unit]
+Description=flight-radar: read-only API for n8n
+After=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__DIR__
+ExecStart="__DIR__/.venv/bin/python" -m flight_radar serve
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

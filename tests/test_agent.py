@@ -1,4 +1,5 @@
 import datetime as dt
+import sqlite3
 from email.message import EmailMessage
 
 import pytest
@@ -145,3 +146,33 @@ def test_telegram_sends_to_topic(monkeypatch):
     monkeypatch.setattr(notify, "_send", lambda payload: sent.append(payload) or True)
     assert notify.telegram("hola")
     assert sent[0]["message_thread_id"] == "6"
+
+
+def test_api_reads_history_and_summary(tmp_path, monkeypatch):
+    from flight_radar import api
+    path = tmp_path / "prices.sqlite"
+    con = store.connect(path)
+    offer = lambda p: Offer("GDL", "MAD", dt.date(2027, 6, 11), dt.date(2027, 6, 27), p, "Iberia", 0, "https://x", "")
+    store.save(con, [offer(900)], "EUR", dt.datetime(2026, 11, 1, tzinfo=dt.timezone.utc))
+    store.save(con, [offer(850), offer(870)], "EUR", dt.datetime(2026, 11, 2, tzinfo=dt.timezone.utc))
+    monkeypatch.setattr(api, "db_path", lambda: path)
+    monkeypatch.setattr(api, "load_config", lambda: CFG)
+    code, data = api.route("/resumen", {})
+    gdl = data[0]
+    assert code == 200 and (gdl["minimo_historico"], gdl["ultimo"]["price"], gdl["cambio"]) == (850, 850, -50)
+    assert data[1]["ultimo"] is None                                   # QRO: nothing seen yet
+    assert [h["price"] for h in api.route("/historial", {"origen": ["gdl"], "destino": ["mad"]})[1]] == [850, 900]
+    assert api.route("/nope", {})[0] == 404
+    with pytest.raises(sqlite3.OperationalError):                      # read-only: cannot write
+        api._db().execute("DELETE FROM prices")
+
+
+def test_api_google_flights_links():
+    from flight_radar import api
+    code, data = api.route("/enlace", {"origen": ["mad"], "destino": ["lis"], "ida": ["2027-03-15"],
+                                       "vuelta": ["2027-03-22"], "flex": ["9"]})
+    links = data["enlaces"]
+    assert code == 200 and len(links) == 7                              # flex capped at ±3
+    assert (links[0]["ida"], links[0]["vuelta"]) == ("2027-03-12", "2027-03-19")
+    assert "from+MAD+on+2027-03-12+through+2027-03-19" in links[0]["url"] and "curr=EUR" in links[0]["url"]
+    assert "error" in api.enlace("MAD", "LIS", "15/03/2027")

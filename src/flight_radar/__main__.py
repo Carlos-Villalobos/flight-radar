@@ -1,4 +1,4 @@
-"""CLI: python -m flight_radar check | history | test-telegram"""
+"""CLI: python -m flight_radar check | history | test-telegram | serve"""
 import argparse
 import logging
 
@@ -8,13 +8,16 @@ from flight_radar.config import db_path, load_config
 
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="flight_radar")
-    p.add_argument("command", choices=["check", "history", "test-telegram"])
+    p.add_argument("command", choices=["check", "history", "test-telegram", "serve"])
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = load_config()
     if args.command == "test-telegram":
         ok = notify.telegram("✅ flight-radar: Telegram connection OK", silent=True)
         raise SystemExit(0 if ok else f"Telegram failed: {notify.last_error}")
+    if args.command == "serve":
+        from flight_radar import api
+        return api.serve()
     con = store.connect(db_path())
     if args.command == "check":
         sent = agent.check(cfg, con)

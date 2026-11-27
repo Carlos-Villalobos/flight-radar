@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Installs (or removes) the flight-radar timer on a Linux server with systemd.
 #   ./scripts/install_systemd.sh             → price check 3 times a day
+#   (+ the read-only API for n8n when FLIGHT_API_TOKEN is set in .env)
 #   ./scripts/install_systemd.sh uninstall   → disable and remove
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 USER_NAME="$(id -un)"
-UNITS=(flight-radar-check.service flight-radar-check.timer)
+UNITS=(flight-radar-check.service flight-radar-check.timer flight-radar-api.service)
 
 if [[ "${1:-}" == "uninstall" ]]; then
-  sudo systemctl disable --now flight-radar-check.timer 2>/dev/null || true
+  sudo systemctl disable --now flight-radar-check.timer flight-radar-api.service 2>/dev/null || true
   for unit in "${UNITS[@]}"; do sudo rm -f "/etc/systemd/system/$unit"; done
   sudo systemctl daemon-reload
   echo "Uninstalled."
@@ -29,6 +30,10 @@ done
 sudo systemd-analyze verify "${UNITS[@]/#//etc/systemd/system/}"
 sudo systemctl daemon-reload
 sudo systemctl enable --now flight-radar-check.timer
+if grep -qE "^FLIGHT_API_TOKEN=.+" "$DIR/.env"; then
+  sudo systemctl enable flight-radar-api.service && sudo systemctl restart flight-radar-api.service
+  echo "API for n8n: port 8766 (journalctl -u flight-radar-api -f)"
+fi
 systemctl list-timers 'flight-radar-*' --no-pager
 echo
 echo "Logs: journalctl -u flight-radar-check.service -n 50 --no-pager"
