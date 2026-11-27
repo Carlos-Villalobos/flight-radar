@@ -134,3 +134,14 @@ def test_message_hides_the_link():
               "https://www.google.com/travel/flights?tfs=A&curr=EUR", "<x>")
     text = agent.message(o, None, CFG)
     assert text.endswith('<a href="https://www.google.com/travel/flights?tfs=A&amp;curr=EUR">Open in Google Flights</a>')
+
+
+def test_telegram_sends_to_topic(monkeypatch):
+    from flight_radar import notify
+    sent = []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "-100")
+    monkeypatch.setenv("TELEGRAM_THREAD_ID", "6")
+    monkeypatch.setattr(notify, "_send", lambda payload: sent.append(payload) or True)
+    assert notify.telegram("hola")
+    assert sent[0]["message_thread_id"] == "6"

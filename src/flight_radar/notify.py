@@ -50,5 +50,7 @@ def telegram(text: str, silent: bool = False) -> bool:
         return False
     return all(_send({"chat_id": env("TELEGRAM_CHAT_ID"), "text": text[i:i + LIMIT],
                       "parse_mode": "HTML", "disable_web_page_preview": True,
-                      "disable_notification": silent})
+                      "disable_notification": silent,
+                      # Group with topics: the topic number (empty = private chat or plain group)
+                      **({"message_thread_id": env("TELEGRAM_THREAD_ID")} if env("TELEGRAM_THREAD_ID") else {})})
                for i in range(0, len(text), LIMIT))
