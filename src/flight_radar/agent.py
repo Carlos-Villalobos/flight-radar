@@ -54,7 +54,8 @@ def check(cfg: dict, con, read=source.read, send=notify.telegram) -> list[str]:
     """Read new alerts, store them and notify drops. Returns the notifications.
 
     Same route and dates seen before → notify a drop of min_drop_pct. New dates → notify only if cheaper than
-    anything seen on the route, so a "tracked route" email with many dates does not flood the chat.
+    anything seen on the route (or below notify_below, once per dates), so a "tracked route" email with many dates
+    does not flood the chat.
     """
     try:
         offers = [o for o in read(cfg) if not store.seen(con, o.msg_id)]
@@ -74,7 +75,9 @@ def check(cfg: dict, con, read=source.read, send=notify.telegram) -> list[str]:
         if same_dates is not None:
             notify_it, previous = is_drop(o.price, same_dates, cfg), same_dates
         else:
-            notify_it, previous = is_drop(o.price, None, cfg) and (route_low is None or o.price < route_low), None
+            below = cfg.get("notify_below") is not None and o.price <= cfg["notify_below"]
+            notify_it = is_drop(o.price, None, cfg) and (route_low is None or o.price < route_low or below)
+            previous = None
         store.save(con, [o], source.CURRENCY)
         if notify_it:
             if fx is ...:

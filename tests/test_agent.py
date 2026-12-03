@@ -176,3 +176,12 @@ def test_api_google_flights_links():
     assert (links[0]["ida"], links[0]["vuelta"]) == ("2027-03-12", "2027-03-19")
     assert "from+MAD+on+2027-03-12+through+2027-03-19" in links[0]["url"] and "curr=EUR" in links[0]["url"]
     assert "error" in api.enlace("MAD", "LIS", "15/03/2027")
+
+
+def test_notify_below_announces_new_dates_once(con):
+    cfg = {**CFG, "notify_below": 1000}
+    first = [offer_on(800, day=11, msg="1"), offer_on(950, day=12, msg="1"), offer_on(1200, day=13, msg="1")]
+    notes = agent.check(cfg, con, lambda c: first, lambda t: True)
+    assert len(notes) == 2 and not any("1,200" in n for n in notes)   # 800 (record) and 950 (< 1000), not 1200
+    again = first + [offer_on(950, day=12, msg="2")]                    # same dates, same price: not repeated
+    assert agent.check(cfg, con, lambda c: again, lambda t: True) == []
