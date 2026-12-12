@@ -97,7 +97,7 @@ def test_check_compares_same_dates_and_only_cheaper_new_dates(con):
                      offer_on(990, day=13, msg="2"),             # new date but not below route low (950)
                      offer_on(890, "QRO", msg="2")]              # -1 %: noise
     notes = agent.check(CFG, con, lambda cfg: later, send)
-    assert len(notes) == 1 and "1,000 EUR → 950 EUR" in notes[0] and "3,800 EUR for 4" in notes[0]
+    assert len(notes) == 1 and "1.000 € → 950 €" in notes[0] and "3.800 € los 4" in notes[0]
     assert con.execute("SELECT COUNT(*) FROM prices").fetchone()[0] == 6         # old emails not re-saved
 
 
@@ -124,7 +124,7 @@ def test_example_config_loads():
 def test_message_converts_to_local_currency():
     o = Offer("GDL", "MAD", dt.date(2027, 4, 24), dt.date(2027, 5, 1), 672, "", None, "link", "<x>")
     text = agent.message(o, None, {**CFG, "convert_to": "MXN"}, fx=20.95)
-    assert "672 EUR (≈ 14,078 MXN) per person · 2,688 EUR (≈ 56,314 MXN) for 4" in text
+    assert "672 € (≈ 14.078 MXN) por persona · 2.688 € (≈ 56.314 MXN) los 4" in text
     assert "1 EUR = 20.95 MXN" in text
     assert "MXN" not in agent.message(o, None, CFG)              # no rate → EUR only
     assert agent.rate(None) is None
@@ -134,7 +134,7 @@ def test_message_hides_the_link():
     o = Offer("GDL", "MAD", dt.date(2027, 4, 24), dt.date(2027, 5, 1), 672, "", None,
               "https://www.google.com/travel/flights?tfs=A&curr=EUR", "<x>")
     text = agent.message(o, None, CFG)
-    assert text.endswith('<a href="https://www.google.com/travel/flights?tfs=A&amp;curr=EUR">Open in Google Flights</a>')
+    assert text.endswith('<a href="https://www.google.com/travel/flights?tfs=A&amp;curr=EUR">Abrir en Google Flights</a>')
 
 
 def test_telegram_sends_to_topic(monkeypatch):
@@ -185,3 +185,11 @@ def test_notify_below_announces_new_dates_once(con):
     assert len(notes) == 2 and not any("1,200" in n for n in notes)   # 800 (record) and 950 (< 1000), not 1200
     again = first + [offer_on(950, day=12, msg="2")]                    # same dates, same price: not repeated
     assert agent.check(cfg, con, lambda c: again, lambda t: True) == []
+
+
+def test_message_compara_con_el_mejor_visto():
+    o = Offer("CUN", "MAD", dt.date(2027, 6, 11), dt.date(2027, 6, 27), 800, "", None, "link", "<x>")
+    text = agent.message(o, 850, CFG, best=(760, "2026-12-02T10:00:00+00:00", "2027-06-10", "2027-06-26"))
+    assert "🗓 vie 11 jun 2027 → dom 27 jun 2027" in text
+    assert "🏆 Mejor visto: 760 € el 02/12 (jue 10 jun → sáb 26 jun) · ahora un 5 % más caro" in text
+    assert "🏆 Es el mejor precio visto" in agent.message(o, None, CFG, best=(900, "2026-12-02", "2027-06-10", None))

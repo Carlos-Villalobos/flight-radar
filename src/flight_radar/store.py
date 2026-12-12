@@ -46,6 +46,12 @@ def lowest_before(con, origin: str, destination: str, outbound: dt.date | None =
     return v
 
 
+def best(con, origin: str, destination: str) -> tuple | None:
+    """Best price ever seen on the route: (price, seen_at, outbound, inbound), the first time it appeared."""
+    return con.execute("SELECT price, seen_at, outbound, inbound FROM prices WHERE origin=? AND destination=? "
+                       "ORDER BY price, seen_at LIMIT 1", (origin, destination)).fetchone()
+
+
 def save(con, offers: list[Offer], currency: str, now: dt.datetime | None = None) -> None:
     ts = (now or dt.datetime.now(dt.timezone.utc)).isoformat(timespec="seconds")
     con.executemany(

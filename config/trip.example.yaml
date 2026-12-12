@@ -2,7 +2,7 @@
 #   cp config/trip.example.yaml config/trip.yaml
 # Prices come from Google Flights price-tracking emails: track each route in Google Flights with these same
 # dates and passengers, from the Gmail account the agent reads (IMAP_USER).
-origins: [MEX, GDL]           # IATA codes
+origins: [MEX, GDL, CUN]      # IATA codes
 destinations: [LIS]
 passengers: 2                 # adults
 
@@ -13,6 +13,7 @@ dates: {outbound: 2027-05-14, return: 2027-05-30}
 cities:
   MEX: [Mexico City, Ciudad de México, Ciudad de Mexico]
   GDL: [Guadalajara]
+  CUN: [Cancún, Cancun]
   LIS: [Lisbon, Lisboa]
 
 
