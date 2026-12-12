@@ -58,13 +58,13 @@ def message(o: Offer, previous: float | None, cfg: dict, fx: float | None = None
     lines = [head, f"🗓 {dates}",
              f"💶 {_money(o.price, c)}{also(o.price)} por persona · {_money(o.price * n, c)}{also(o.price * n)} los {n}"]
     if best is None or o.price < best[0]:
-        lines.append("🏆 Es el mejor precio visto en esta ruta")
+        lines.append("🏆 El mejor visto para estas fechas")
     else:
         price, seen_at, out, back = best
         when = dt.date.fromisoformat(seen_at[:10]).strftime("%d/%m")
         trip = _day(dt.date.fromisoformat(out), False) + (f" → {_day(dt.date.fromisoformat(back), False)}" if back else "")
         diff = (o.price / price - 1) * 100
-        lines.append(f"🏆 Mejor visto: {_money(price, c)} el {when} ({trip})"
+        lines.append(f"🏆 Mejor visto en fechas parecidas: {_money(price, c)} el {when} ({trip})"
                      + (f" · ahora un {diff:.0f} % más caro" if diff >= 0.5 else " · igual que ahora"))
     if fx:
         lines.append(f"1 {c} = {fx:.2f} {to.upper()} (BCE, hoy)")
@@ -72,11 +72,17 @@ def message(o: Offer, previous: float | None, cfg: dict, fx: float | None = None
     return "\n".join(lines)
 
 
+def near_trip(o: Offer, cfg: dict) -> bool:
+    """Leaves within `flex_days` of the trip's outbound date (no dates or flex_days null: always)."""
+    trip, flex = cfg["dates"].get("outbound"), cfg.get("flex_days")
+    return trip is None or flex is None or abs((o.outbound - trip).days) <= flex
+
+
 def check(cfg: dict, con, read=source.read, send=notify.telegram) -> list[str]:
     """Read new alerts, store them and notify drops. Returns the notifications.
 
     Same route and dates seen before → notify a drop of min_drop_pct. New dates → notify only if cheaper than
-    anything seen on the route (or below notify_below, once per dates), so a "tracked route" email with many dates
+    anything seen on the route for nearby dates (±15 days) (or below notify_below, once per dates), so a "tracked route" email with many dates
     does not flood the chat.
     """
     try:
@@ -93,8 +99,8 @@ def check(cfg: dict, con, read=source.read, send=notify.telegram) -> list[str]:
     sent, fx = [], ...
     for o in sorted(best.values(), key=lambda o: o.price):
         same_dates = store.lowest_before(con, o.origin, o.destination, o.outbound, o.inbound)
-        route_low = store.lowest_before(con, o.origin, o.destination)
-        route_best = store.best(con, o.origin, o.destination)       # before saving this one
+        route_best = store.best(con, o.origin, o.destination, o.outbound)   # fechas parecidas, antes de guardar esta
+        route_low = route_best[0] if route_best else None
         if same_dates is not None:
             notify_it, previous = is_drop(o.price, same_dates, cfg), same_dates
         else:
@@ -102,6 +108,9 @@ def check(cfg: dict, con, read=source.read, send=notify.telegram) -> list[str]:
             notify_it = is_drop(o.price, None, cfg) and (route_low is None or o.price < route_low or below)
             previous = None
         store.save(con, [o], source.CURRENCY)
+        if notify_it and not near_trip(o, cfg):
+            log.info("Not notified, far from the trip dates: %s → %s %s", o.origin, o.destination, o.outbound)
+            notify_it = False
         if notify_it:
             if fx is ...:
                 fx = rate(cfg.get("convert_to"))      # fetched once, and only when there is something to send

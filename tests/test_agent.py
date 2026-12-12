@@ -191,5 +191,19 @@ def test_message_compara_con_el_mejor_visto():
     o = Offer("CUN", "MAD", dt.date(2027, 6, 11), dt.date(2027, 6, 27), 800, "", None, "link", "<x>")
     text = agent.message(o, 850, CFG, best=(760, "2026-12-02T10:00:00+00:00", "2027-06-10", "2027-06-26"))
     assert "🗓 vie 11 jun 2027 → dom 27 jun 2027" in text
-    assert "🏆 Mejor visto: 760 € el 02/12 (jue 10 jun → sáb 26 jun) · ahora un 5 % más caro" in text
-    assert "🏆 Es el mejor precio visto" in agent.message(o, None, CFG, best=(900, "2026-12-02", "2027-06-10", None))
+    assert "🏆 Mejor visto en fechas parecidas: 760 € el 02/12 (jue 10 jun → sáb 26 jun) · ahora un 5 % más caro" in text
+    assert "🏆 El mejor visto para estas fechas" in agent.message(o, None, CFG, best=(900, "2026-12-02", "2027-06-10", None))
+
+
+def test_mejor_visto_solo_en_fechas_parecidas_y_avisos_cerca_del_viaje(con):
+    feb = Offer("GDL", "MAD", dt.date(2027, 2, 7), dt.date(2027, 2, 16), 623, "", None, "link", "<a>")
+    jun = Offer("GDL", "MAD", dt.date(2027, 6, 5), dt.date(2027, 6, 21), 980, "", None, "link", "<b>")
+    store.save(con, [feb, jun], "EUR")
+    assert store.best(con, "GDL", "MAD", dt.date(2027, 6, 11))[0] == 980          # febrero no cuenta
+    assert store.best(con, "GDL", "MAD")[0] == 623
+    cfg = {**CFG, "flex_days": 7}
+    near = Offer("GDL", "MAD", dt.date(2027, 6, 14), dt.date(2027, 6, 28), 900, "", None, "link", "<c>")
+    far = Offer("GDL", "MAD", dt.date(2027, 7, 9), dt.date(2027, 7, 26), 500, "", None, "link", "<d>")
+    assert agent.near_trip(near, cfg) and not agent.near_trip(far, cfg)
+    notes = agent.check(cfg, con, lambda c: [far, near], lambda t: True)
+    assert len(notes) == 1 and "lun 14 jun 2027" in notes[0] and "El mejor visto para estas fechas" in notes[0]

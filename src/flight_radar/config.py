@@ -35,6 +35,7 @@ def load_config(path: Path | None = None) -> dict:
     cfg.setdefault("min_drop_pct", 3)
     cfg.setdefault("max_price_per_person", None)
     cfg.setdefault("notify_below", None)
+    cfg.setdefault("flex_days", 7)
     cfg.setdefault("cities", {})
     for code in cfg["origins"] + cfg["destinations"]:
         cfg["cities"].setdefault(code, [code])

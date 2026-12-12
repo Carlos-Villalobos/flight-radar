@@ -46,10 +46,13 @@ def lowest_before(con, origin: str, destination: str, outbound: dt.date | None =
     return v
 
 
-def best(con, origin: str, destination: str) -> tuple | None:
-    """Best price ever seen on the route: (price, seen_at, outbound, inbound), the first time it appeared."""
-    return con.execute("SELECT price, seen_at, outbound, inbound FROM prices WHERE origin=? AND destination=? "
-                       "ORDER BY price, seen_at LIMIT 1", (origin, destination)).fetchone()
+def best(con, origin: str, destination: str, near: dt.date | None = None, days: int = 15) -> tuple | None:
+    """Best price seen on the route: (price, seen_at, outbound, inbound), the first time it appeared.
+    `near`: only trips leaving within `days` of that date (February is no reference for July)."""
+    sql, args = "SELECT price, seen_at, outbound, inbound FROM prices WHERE origin=? AND destination=?", [origin, destination]
+    if near:
+        sql, args = sql + " AND abs(julianday(outbound) - julianday(?)) <= ?", args + [near.isoformat(), days]
+    return con.execute(sql + " ORDER BY price, seen_at LIMIT 1", args).fetchone()
 
 
 def save(con, offers: list[Offer], currency: str, now: dt.datetime | None = None) -> None:

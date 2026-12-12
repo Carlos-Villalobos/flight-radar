@@ -8,6 +8,7 @@ passengers: 2                 # adults
 
 # Dates of the tracked trip in Google Flights (return: null for one-way)
 dates: {outbound: 2027-05-14, return: 2027-05-30}
+flex_days: 7                  # only notify trips leaving within ±7 days of outbound (null = any date)
 
 # How each airport appears in the alert email (city names, with and without accents)
 cities:
