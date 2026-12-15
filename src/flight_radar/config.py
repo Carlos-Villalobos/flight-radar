@@ -34,7 +34,7 @@ def update_config(change) -> None:
     raw = yaml.safe_load(current.read_text(encoding="utf-8")) or {}
     change(raw)
     temp = CONFIG_FILE.with_suffix(".tmp")
-    temp.write_text("# Your trip. Edited from the Telegram bot (/viaje, /rutas, /avisos); not in git.\n"
+    temp.write_text("# Your trip. Edited from the Telegram bot (/trip, /routes, /alerts); not in git.\n"
                     "# What each key means: config/trip.example.yaml\n"
                     + yaml.safe_dump(raw, allow_unicode=True, sort_keys=False, default_flow_style=None, width=120),
                     encoding="utf-8")

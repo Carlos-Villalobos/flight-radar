@@ -18,7 +18,7 @@ fi
 
 [[ -x "$DIR/.venv/bin/python" ]] || { echo "Missing $DIR/.venv: install the project first"; exit 1; }
 [[ -f "$DIR/.env" ]] || { echo "Missing $DIR/.env"; exit 1; }
-[[ -f "$DIR/config/trip.yaml" ]] || { cp "$DIR/config/trip.example.yaml" "$DIR/config/trip.yaml"; echo "Created config/trip.yaml from the example: change it from the bot (/viaje, /rutas)"; }
+[[ -f "$DIR/config/trip.yaml" ]] || { cp "$DIR/config/trip.example.yaml" "$DIR/config/trip.yaml"; echo "Created config/trip.yaml from the example: change it from the bot (/trip, /routes)"; }
 # Only checks that the variables have a value; never prints them
 for var in IMAP_USER IMAP_PASSWORD TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
   grep -qE "^$var=.+" "$DIR/.env" || { echo "Missing $var in .env"; exit 1; }

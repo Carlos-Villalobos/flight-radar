@@ -6,7 +6,7 @@ keeps the price history in SQLite and sends a Telegram message when the price of
 No APIs and no scraping: Google Flights does the tracking, and this agent reads your inbox over IMAP in
 **read-only** mode (`readonly=True` + `BODY.PEEK`), so it never marks, moves or deletes emails.
 
-It runs on **any cloud or on your own computer**: a Linux with systemd, or Docker. The bot speaks Spanish.
+It runs on **any cloud or on your own computer**: a Linux with systemd, or Docker.
 
 **Contents:** [How it works](#how-it-works) · [Telegram bot](#telegram-bot) · [Setup](#setup) ·
 [First steps in the bot](#first-steps-in-the-bot) · [n8n agent](#n8n-agent-optional) ·
@@ -26,18 +26,20 @@ It runs on **any cloud or on your own computer**: a Linux with systemd, or Docke
 
 ## Telegram bot
 
-Everything about the trip is changed from the bot (in Spanish), without editing YAML. Changes are validated and
+Everything about the trip is changed from the bot, without editing YAML. Changes are validated and
 saved in `config/trip.yaml`, which is not in git.
 
 | Command | What it does |
 |---|---|
-| `/viaje` | Dates, flexibility and passengers |
-| `/rutas` | Airports: list, add and delete (asks before deleting) |
-| `/avisos` | Maximum price, minimum drop, "below this price" alerts and extra currency |
-| `/precios` | Best price seen per route |
-| `/revisar` | Read the alerts now |
+| `/trip` | Dates, flexibility and passengers |
+| `/routes` | Airports: list, add and delete (asks before deleting) |
+| `/alerts` | Maximum price, minimum drop, "below this price" alerts and extra currency |
+| `/prices` | Best price seen per route |
+| `/check` | Read the alerts now |
 
 You still turn on price tracking yourself in Google Flights: the bot gives you the links.
+
+The original Spanish commands still work (`/viaje fechas …`, `/rutas origen …`, `/precios`…).
 
 ## Setup
 
@@ -127,7 +129,7 @@ docker compose up -d --build
 | Task | Command |
 |---|---|
 | Logs | `docker compose logs -f bot` (or `cron`) |
-| Check now | `/revisar` in the bot |
+| Check now | `/check` in the bot |
 | Update | `git pull && docker compose up -d --build` |
 | Apply changes in `.env` | `docker compose up -d --force-recreate` |
 | Other time zone | `docker compose build --build-arg TZ=America/Mexico_City && docker compose up -d` |
@@ -183,14 +185,16 @@ You start with the example trip. Change it to yours:
 
 | Command | Example |
 |---|---|
-| `/viaje` | `/viaje fechas 2027-05-14 2027-05-30` · `/viaje margen 7` · `/viaje pasajeros 2` |
-| `/rutas` | `/rutas origen CUN Cancun` · `/rutas destino MAD Madrid` · 🗑 to delete |
-| `/avisos` | `/avisos maximo 900` · `/avisos bajada 3` · `/avisos debajo 600` · `/avisos moneda MXN` |
-| `/precios` | best price seen per route |
-| `/revisar` | read the alerts now |
+| `/trip` | `/trip dates 2027-05-14 2027-05-30` · `/trip flex 7` · `/trip passengers 2` |
+| `/routes` | `/routes from CUN Cancun` · `/routes to MAD Madrid` · 🗑 to delete |
+| `/alerts` | `/alerts max 900` · `/alerts drop 3` · `/alerts below 600` · `/alerts currency MXN` |
+| `/prices` | best price seen per route |
+| `/check` | read the alerts now |
 
+- **The alert emails must be in English**, the only language the parser reads. If yours arrive in another
+  language, check the language of your Google account.
 - **City names** must match the email ("Mexico City to Lisbon"), because that is how each alert is matched to a
-  route. Give several separated by commas if needed: `/rutas destino LIS Lisbon, Lisboa`.
+  route. Give several separated by commas if needed: `/routes to LIS Lisbon, Lisboa`.
 - To delete the only origin or destination, add the new one first.
 - Open the links the bot sends you and turn on the tracking in Google Flights.
 
@@ -242,8 +246,8 @@ System message to start from:
 | Symptom | Fix |
 |---|---|
 | The bot does not answer | Check its logs. "another program or a webhook is reading this bot": use a bot only for flight-radar |
-| `/revisar` says it could not read the mail | Check `IMAP_USER`, the app password and `IMAP_FOLDER` |
-| No prices arrive | Is tracking on in Google Flights? Do the city names match the email? Are the alert emails in EUR, the only currency the parser reads? |
+| `/check` says it could not read the mail | Check `IMAP_USER`, the app password and `IMAP_FOLDER` |
+| No prices arrive | Is tracking on in Google Flights? Do the city names match the email? Are the alert emails in English and in EUR, the only language and currency the parser reads? |
 | The "/" menu does not change | Telegram caches it: restart the app |
 
 ## Responsible use

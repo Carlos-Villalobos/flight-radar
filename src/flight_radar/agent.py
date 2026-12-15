@@ -13,13 +13,13 @@ from flight_radar.source import Offer
 log = logging.getLogger("flight_radar")
 
 
-DAYS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
-MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 SYMBOL = {"EUR": "€"}
 
 
 def _money(v: float, currency: str) -> str:
-    return f"{v:,.0f}".replace(",", ".") + f" {SYMBOL.get(currency.upper(), currency.upper())}"
+    return f"{v:,.0f} {SYMBOL.get(currency.upper(), currency.upper())}"
 
 
 def _day(d: dt.date, year: bool = True) -> str:
@@ -53,24 +53,24 @@ def message(o: Offer, previous: float | None, cfg: dict, fx: float | None = None
     """Telegram HTML. `best`: the best price seen on the route BEFORE this one (store.best), to compare."""
     c, n, to = source.CURRENCY, cfg["passengers"], cfg.get("convert_to")
     also = lambda v: f" (≈ {_money(v * fx, to)})" if fx else ""
-    head = (f"✈️ Nuevo precio {o.origin} → {o.destination}" if previous is None else
-            f"📉 Bajó {o.origin} → {o.destination}: {_money(previous, c)} → {_money(o.price, c)} "
+    head = (f"✈️ New price {o.origin} → {o.destination}" if previous is None else
+            f"📉 Dropped {o.origin} → {o.destination}: {_money(previous, c)} → {_money(o.price, c)} "
             f"(-{(1 - o.price / previous) * 100:.0f} %)")
     dates = _day(o.outbound) + (f" → {_day(o.inbound)}" if o.inbound else "")
     lines = [head, f"🗓 {dates}",
-             f"💶 {_money(o.price, c)}{also(o.price)} por persona · {_money(o.price * n, c)}{also(o.price * n)} los {n}"]
+             f"💶 {_money(o.price, c)}{also(o.price)} per person · {_money(o.price * n, c)}{also(o.price * n)} for {n}"]
     if best is None or o.price < best[0]:
-        lines.append("🏆 El mejor visto para estas fechas")
+        lines.append("🏆 Best seen for these dates")
     else:
         price, seen_at, out, back = best
         when = dt.date.fromisoformat(seen_at[:10]).strftime("%d/%m")
         trip = _day(dt.date.fromisoformat(out), False) + (f" → {_day(dt.date.fromisoformat(back), False)}" if back else "")
         diff = (o.price / price - 1) * 100
-        lines.append(f"🏆 Mejor visto en fechas parecidas: {_money(price, c)} el {when} ({trip})"
-                     + (f" · ahora un {diff:.0f} % más caro" if diff >= 0.5 else " · igual que ahora"))
+        lines.append(f"🏆 Best seen for similar dates: {_money(price, c)} on {when} ({trip})"
+                     + (f" · now {diff:.0f} % more expensive" if diff >= 0.5 else " · same as now"))
     if fx:
-        lines.append(f"1 {c} = {fx:.2f} {to.upper()} (BCE, hoy)")
-    lines.append(f'<a href="{html.escape(o.link)}">Abrir en Google Flights</a>')
+        lines.append(f"1 {c} = {fx:.2f} {to.upper()} (ECB, today)")
+    lines.append(f'<a href="{html.escape(o.link)}">Open in Google Flights</a>')
     return "\n".join(lines)
 
 
@@ -101,7 +101,7 @@ def check(cfg: dict, con, read=source.read, send=notify.telegram) -> list[str]:
     sent, fx = [], ...
     for o in sorted(best.values(), key=lambda o: o.price):
         same_dates = store.lowest_before(con, o.origin, o.destination, o.outbound, o.inbound)
-        route_best = store.best(con, o.origin, o.destination, o.outbound)   # fechas parecidas, antes de guardar esta
+        route_best = store.best(con, o.origin, o.destination, o.outbound)   # similar dates, before saving this one
         route_low = route_best[0] if route_best else None
         if same_dates is not None:
             notify_it, previous = is_drop(o.price, same_dates, cfg), same_dates
@@ -125,7 +125,7 @@ def check(cfg: dict, con, read=source.read, send=notify.telegram) -> list[str]:
 
 
 def run(cfg: dict) -> list[str] | None:
-    """One check with its own connection. None if another one is running (the timer and /revisar may coincide, and
+    """One check with its own connection. None if another one is running (the timer and /check may coincide, and
     both would notify the same email). Raises SourceError when the mailbox cannot be read."""
     con = store.connect(db_path())
     try:
