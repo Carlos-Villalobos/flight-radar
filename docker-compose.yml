@@ -1,4 +1,4 @@
-# flight-radar with Docker:  docker compose up -d --build   (full guide: docs/SETUP.md)
+# flight-radar with Docker:  docker compose up -d --build   (full guide: README.md)
 # With the n8n agent:        docker compose --profile n8n up -d --build
 services:
   bot:                       # Telegram bot

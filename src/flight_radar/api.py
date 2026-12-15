@@ -1,7 +1,7 @@
 """Read-only JSON API over prices.sqlite for the n8n agent (python -m flight_radar serve).
 
-Requires the X-Flight-Radar-Token header = FLIGHT_API_TOKEN. Port 8766: the EC2 security group does not open it,
-so only n8n (Docker, via host.docker.internal) reaches it. The database is opened read-only.
+Requires the X-Flight-Radar-Token header = FLIGHT_API_TOKEN. Port 8766: keep it closed in the firewall;
+only n8n (Docker, via host.docker.internal) needs to reach it. The database is opened read-only.
 
   GET /resumen                               every route: lowest ever, latest best price and change
   GET /historial?origen=GDL&destino=MAD&n=10 best price per check, newest first
