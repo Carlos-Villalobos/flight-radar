@@ -41,17 +41,9 @@ You still turn on price tracking yourself in Google Flights: the bot gives you t
 
 ## Setup
 
-Do [Before you start](#before-you-start), then pick **one** place to run it:
-
-| Option | Runs 24/7 |
-|---|---|
-| [A. Oracle Cloud (Always Free)](#a-oracle-cloud-always-free): free, if your region has machines available | Yes |
-| [B. AWS EC2](#b-aws-ec2): check the current free-tier terms and prices | Yes |
-| [C. Mac with OrbStack](#c-mac-with-orbstack) | Only while the Mac is awake |
-| [D. Docker](#d-docker-anywhere): Mac, Windows, Linux or NAS | Depends on the machine |
-| [E. Another cloud or a Linux computer](#e-another-cloud-or-a-linux-computer) | Yes, if it stays on |
-
-A, B, C and E end in the same [Linux steps](#linux-steps-ubuntu). D uses containers.
+1. Do [Before you start](#before-you-start).
+2. Open **only your option** in [Choose where to run it](#choose-where-to-run-it).
+3. Continue with the [first steps in the bot](#first-steps-in-the-bot).
 
 ### Before you start
 
@@ -81,7 +73,12 @@ Prices come **only** from Google Flights emails. For each route, search it with 
 with that Gmail account, and turn on **Track prices**. The bot gives you the links when you change routes or dates,
 but you have to turn the tracking on yourself.
 
-### A. Oracle Cloud (Always Free)
+### Choose where to run it
+
+Click one to open it. A, B, C and E then continue with the [Linux steps](#linux-steps-ubuntu); D does not need them.
+
+<details>
+<summary><b>A. Oracle Cloud (Always Free)</b> — free if your region has machines available · runs 24/7</summary>
 
 1. Create the account. **The home region cannot be changed later** and free machines only exist there.
 2. *Compute → Instances → Create instance*: Canonical Ubuntu 24.04, and one of the shapes marked *Always
@@ -91,13 +88,19 @@ but you have to turn the tracking on yourself.
 
 Do not open any port besides SSH (22): the bot only makes outgoing connections.
 
-### B. AWS EC2
+</details>
+
+<details>
+<summary><b>B. AWS EC2</b> — check the current free tier and prices · runs 24/7</summary>
 
 1. *EC2 → Launch instance*: Ubuntu Server 24.04 LTS, a 1 GB instance (`t3.micro` or `t4g.micro`), and a security
    group with **SSH only**, ideally from *My IP*.
 2. Connect with `ssh -i your-key.pem ubuntu@PUBLIC_IP` and continue with the [Linux steps](#linux-steps-ubuntu).
 
-### C. Mac with OrbStack
+</details>
+
+<details>
+<summary><b>C. Mac with OrbStack</b> — no server to pay for · only while the Mac is awake</summary>
 
 1. Install it from orbstack.dev and open it once.
 2. Create an Ubuntu machine and enter it, then continue with the [Linux steps](#linux-steps-ubuntu) inside:
@@ -109,7 +112,10 @@ Do not open any port besides SSH (22): the bot only makes outgoing connections.
 
 Nothing runs while the Mac sleeps.
 
-### D. Docker (anywhere)
+</details>
+
+<details>
+<summary><b>D. Docker (anywhere)</b> — Mac, Windows, Linux or NAS</summary>
 
 ```bash
 git clone https://github.com/Carlos-Villalobos/flight-radar.git && cd flight-radar
@@ -128,15 +134,23 @@ docker compose up -d --build
 
 Your data stays outside the containers: `data/`, `config/trip.yaml` and `.env`.
 
-### E. Another cloud or a Linux computer
+</details>
+
+<details>
+<summary><b>E. Another cloud or a Linux computer</b> — Google Cloud, Azure, Hetzner, mini PC, Raspberry Pi…</summary>
 
 Google Cloud, Azure, Hetzner, a mini PC, a Raspberry Pi… Any machine with **Ubuntu 24.04** (or another 64-bit Linux
 with systemd), 1 GB of RAM and outgoing internet access. Do not open any port besides SSH (22) if it is remote.
 
 Log in and continue with the [Linux steps](#linux-steps-ubuntu). The commands are for Ubuntu: on other distributions
-replace `apt` with its package manager, or use [option D](#d-docker-anywhere).
+replace `apt` with its package manager, or use option D.
+
+</details>
 
 ### Linux steps (Ubuntu)
+
+<details>
+<summary><b>Show the steps</b> — only for options A, B, C and E</summary>
 
 ```bash
 sudo apt update && sudo apt install -y git curl
@@ -161,6 +175,8 @@ Then go to [First steps in the bot](#first-steps-in-the-bot).
 Checks run at 09:20, 15:20 and 20:40, Madrid time. To change it, edit `deploy/systemd/flight-radar-check.timer`
 and run the installer again.
 
+</details>
+
 ## First steps in the bot
 
 You start with the example trip. Change it to yours:
@@ -179,6 +195,9 @@ You start with the example trip. Change it to yours:
 - Open the links the bot sends you and turn on the tracking in Google Flights.
 
 ## n8n agent (optional)
+
+<details>
+<summary><b>Show how to set it up</b> — ask about prices in plain language</summary>
 
 It lets an AI agent answer questions such as "what is the cheapest flight I have seen?" using a read-only API.
 
@@ -215,6 +234,8 @@ System message to start from:
 > You answer questions about flight prices using only your tools. Never invent prices or dates. Prices are per
 > person, in EUR, and come from past Google Flights alerts: always say when they were seen. For current prices, give
 > the link from `enlace`. Airports are 3-letter IATA codes and dates are YYYY-MM-DD.
+
+</details>
 
 ## Troubleshooting
 
