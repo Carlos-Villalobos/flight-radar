@@ -52,7 +52,7 @@ def ofertas(con, destino: str = "", n: int = 10) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def _gf(origen: str, destino: str, ida: dt.date, vuelta: dt.date | None) -> str:
+def google_flights(origen: str, destino: str, ida: dt.date, vuelta: dt.date | None) -> str:
     q = f"Flights to {destino} from {origen} on {ida}" + (f" through {vuelta}" if vuelta else " one way")
     return "https://www.google.com/travel/flights?" + urlencode({"q": q, "curr": "EUR", "hl": "es"})
 
@@ -71,7 +71,7 @@ def enlace(origen: str, destino: str, ida: str, vuelta: str = "", flex: int = 0)
     for shift in range(-flex, flex + 1):
         d = dt.timedelta(days=shift)
         links.append({"ida": str(start + d), "vuelta": str(back + d) if back else None,
-                      "url": _gf(origen, destino, start + d, back + d if back else None)})
+                      "url": google_flights(origen, destino, start + d, back + d if back else None)})
     return {"enlaces": links, "nota": "Precios reales al abrir el enlace; crea ahí la alerta para que llegue por correo."}
 
 

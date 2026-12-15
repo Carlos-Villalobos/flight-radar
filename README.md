@@ -9,7 +9,7 @@ No APIs and no scraping: Google Flights does the tracking, and this agent reads 
 ## How it works
 
 1. In Google Flights, turn on **price tracking** for each route (same dates and passengers as in
-   `config/trip.yaml`) using the Gmail account in `IMAP_USER`. Google emails you when the price changes.
+   your trip) using the Gmail account in `IMAP_USER`. Google emails you when the price changes.
 2. `python -m flight_radar check` reads the alerts from the last 7 days, matches each route by city name
    (`cities` in the config) and extracts each trip option: dates, price per adult (EUR) and the Google Flights
    link. Both "tracked flight" and "tracked route" (any dates) emails are supported.
@@ -22,44 +22,42 @@ Gmail archives some alerts or sends them to spam: point `IMAP_FOLDER` to All Mai
 `[Gmail]/Todos` in a Spanish-language Gmail) and add a Gmail filter for `noreply-travel@google.com` with
 "Never send it to Spam".
 
+## Telegram bot
+
+Everything about the trip is changed from the bot (in Spanish), without editing YAML. Changes are validated and
+saved in `config/trip.yaml`, which is not in git.
+
+| Command | What it does |
+|---|---|
+| `/viaje` | Dates, flexibility and passengers |
+| `/rutas` | Airports: list, add and delete (asks before deleting) |
+| `/avisos` | Maximum price, minimum drop, "below this price" alerts and extra currency |
+| `/precios` | Best price seen per route |
+| `/revisar` | Read the alerts now |
+
+You still turn on price tracking yourself in Google Flights: the bot gives you the links.
+
 ## Setup
 
-1. **Trip:** copy the example and edit it (`config/trip.yaml` is git-ignored):
-   ```bash
-   cp config/trip.example.yaml config/trip.yaml
-   ```
-2. **Alerts:** track each route in Google Flights (step 1 above).
-3. **Secrets:** create `.env` from the template and fill it in:
-   ```bash
-   cp .env.example .env
-   ```
-   `IMAP_PASSWORD` must be a Gmail **app password** (Google Account → Security → App passwords).
-4. **Install:**
-   ```bash
-   uv venv -p 3.12 .venv && uv pip install -p .venv -e '.[dev]'
-   ```
-   On macOS, if you later get `No module named flight_radar` inside a synced `~/Documents` folder, remove the
-   hidden flag: `chflags nohidden .venv/lib/python3.12/site-packages/*.pth`.
-5. **Try it:**
-   ```bash
-   .venv/bin/python -m flight_radar test-telegram
-   .venv/bin/python -m flight_radar check
-   .venv/bin/python -m flight_radar history
-   ```
+**Step by step: [docs/SETUP.md](docs/SETUP.md)** (Oracle Cloud, AWS EC2, Mac with OrbStack, or Docker; n8n is
+optional). In short:
 
-## Running on a server (systemd)
+1. Create a Telegram bot used only by flight-radar, and a Gmail app password.
+2. Clone the repo and fill in `.env`.
+3. Run `./scripts/install_systemd.sh` or `docker compose up -d --build`.
+4. Set your trip from the bot and turn on tracking in Google Flights.
 
-```bash
-git clone https://github.com/Carlos-Villalobos/flight-radar.git ~/flight-radar && cd ~/flight-radar
-uv venv -p 3.12 .venv && uv pip install -p .venv -e .
-cp .env.example .env                              # and fill it in
-cp config/trip.example.yaml config/trip.yaml      # and edit it
-./scripts/install_systemd.sh
-```
+Checks run at 09:20, 15:20 and 20:40, Madrid time.
 
-The timer checks 3 times a day (09:20, 15:20 and 20:40, Madrid time). If the machine was off at a scheduled time,
-it runs at boot (`Persistent=true`). Logs: `journalctl -u flight-radar-check.service -n 50 --no-pager`.
-To remove it: `./scripts/install_systemd.sh uninstall`.
+On macOS, if you get `No module named flight_radar` inside a synced `~/Documents` folder, remove the hidden flag:
+`chflags nohidden .venv/lib/python3.12/site-packages/*.pth`.
+
+## Responsible use
+
+- It only reads the alerts **you** asked Google Flights to send you. It does not scrape Google Flights or airlines,
+  and it never books anything.
+- Use a Gmail app password, which you can revoke, and never commit `.env`.
+- Prices come from past emails: check the current one before buying.
 
 ## Tests
 
@@ -68,3 +66,7 @@ To remove it: `./scripts/install_systemd.sh uninstall`.
 ```
 
 They never read real email or call Telegram: both are simulated with sample messages.
+
+## License
+
+MIT: see [LICENSE](LICENSE).

@@ -1,0 +1,30 @@
+# flight-radar with Docker:  docker compose up -d --build   (full guide: docs/SETUP.md)
+# With the n8n agent:        docker compose --profile n8n up -d --build
+services:
+  bot:                       # Telegram bot
+    build: .
+    restart: unless-stopped
+    volumes: &files
+      - ./data:/app/data
+      - ./config:/app/config
+      - ./.env:/app/.env:ro
+  cron:                      # price checks at 09:20, 15:20 and 20:40
+    build: .
+    restart: unless-stopped
+    command: ["cron", "-f"]
+    volumes: *files
+  api:                       # optional: read-only API for n8n (port 8766, only inside this network)
+    build: .
+    profiles: [n8n]
+    restart: unless-stopped
+    command: ["python", "-m", "flight_radar", "serve"]
+    volumes: *files
+  n8n:                       # optional
+    image: docker.n8n.io/n8nio/n8n
+    profiles: [n8n]
+    restart: unless-stopped
+    ports: ["127.0.0.1:5678:5678"]   # only from this machine (on a server: SSH tunnel)
+    environment: [GENERIC_TIMEZONE=Europe/Madrid, TZ=Europe/Madrid]
+    volumes: [n8n_data:/home/node/.n8n]
+volumes:
+  n8n_data:

@@ -27,6 +27,24 @@ def _date(v) -> dt.date:
     return v if isinstance(v, dt.date) else dt.date.fromisoformat(str(v))
 
 
+def update_config(change) -> None:
+    """Applies `change(raw config)` and saves config/trip.yaml (created from the example the first time).
+    The new file is validated before it replaces the old one, so a bad change never breaks the checks."""
+    current = CONFIG_FILE if CONFIG_FILE.exists() else EXAMPLE_FILE
+    raw = yaml.safe_load(current.read_text(encoding="utf-8")) or {}
+    change(raw)
+    temp = CONFIG_FILE.with_suffix(".tmp")
+    temp.write_text("# Your trip. Edited from the Telegram bot (/viaje, /rutas, /avisos); not in git.\n"
+                    "# What each key means: config/trip.example.yaml\n"
+                    + yaml.safe_dump(raw, allow_unicode=True, sort_keys=False, default_flow_style=None, width=120),
+                    encoding="utf-8")
+    try:
+        load_config(temp)
+        temp.replace(CONFIG_FILE)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def load_config(path: Path | None = None) -> dict:
     path = path or (CONFIG_FILE if CONFIG_FILE.exists() else EXAMPLE_FILE)
     cfg = yaml.safe_load(path.read_text(encoding="utf-8")) or {}

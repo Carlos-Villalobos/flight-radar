@@ -1,0 +1,302 @@
+"""Telegram bot (long polling): see and change the trip without editing YAML (python -m flight_radar bot).
+
+Needs a bot of its own: Telegram lets a single program read each bot. Only answers TELEGRAM_CHAT_ID (and, in a
+group with topics, TELEGRAM_THREAD_ID). Changes are validated and saved in config/trip.yaml.
+"""
+import datetime as dt
+import html
+import logging
+import re
+import time
+
+import requests
+
+from flight_radar import agent, notify, source, store
+from flight_radar.api import google_flights
+from flight_radar.config import db_path, env, load_config, update_config
+
+log = logging.getLogger("flight_radar")
+
+COMMANDS = [
+    ("viaje", "Fechas, margen de días y pasajeros"),
+    ("rutas", "Aeropuertos: ver, añadir y borrar"),
+    ("avisos", "Cuándo avisarte: precio máximo, bajada, moneda"),
+    ("precios", "El mejor precio visto por ruta"),
+    ("revisar", "Leer ahora las alertas de Google Flights"),
+    ("ayuda", "Qué puedo hacer"),
+]
+HELP = ("✈️ <b>flight-radar</b>\nTe aviso cuando baja el precio de tus vuelos.\n\n"
+        + "\n".join(f"/{c} — {d}" for c, d in COMMANDS)
+        + "\n\nLos precios salen de los correos de Google Flights: el seguimiento de cada ruta lo activas tú allí. "
+          "Cuando cambies rutas o fechas te doy los enlaces.")
+TRIP_USAGE = ("Para cambiarlo:\n· /viaje fechas 2027-05-14 2027-05-30  (una sola fecha = solo ida)\n"
+              "· /viaje margen 7  (avisa de salidas a ±7 días; «no» = cualquier fecha)\n· /viaje pasajeros 2")
+ROUTES_USAGE = ("Para añadir (con el nombre de la ciudad como sale en el correo; varios, separados por comas):\n"
+                "· /rutas origen CUN Cancun\n· /rutas destino LIS Lisbon, Lisboa")
+ALERTS_USAGE = ("Para cambiarlos («no» lo desactiva):\n· /avisos maximo 900  (por persona; más caro no avisa)\n"
+                "· /avisos bajada 3  (% mínimo de bajada)\n"
+                "· /avisos debajo 600  (avisa también de fechas nuevas por debajo de ese precio)\n· /avisos moneda MXN")
+SIDES = {"origen": "origins", "destino": "destinations"}
+OFF = ("no", "ninguno", "ninguna")
+
+
+def _money(v) -> str:
+    return agent._money(v, source.CURRENCY)
+
+
+def _dates(cfg: dict) -> str:
+    out, back = cfg["dates"].get("outbound"), cfg["dates"].get("return")
+    return (agent._day(out) if out else "sin fechas") + (f" → {agent._day(back)}" if back else " (solo ida)" if out else "")
+
+
+def _tracking_links(cfg: dict, pairs: list[tuple[str, str]]) -> str:
+    """Google Flights links so the user can turn on price tracking: without it no alert emails arrive."""
+    out = cfg["dates"].get("outbound")
+    if not out or not pairs:
+        return ""
+    links = [f'· <a href="{html.escape(google_flights(o, d, out, cfg["dates"].get("return")))}">{o} → {d}</a>'
+             for o, d in pairs[:20]]
+    return "\n\n👉 Activa el <b>seguimiento de precios</b> en Google Flights (sin eso no llegan alertas):\n" + "\n".join(links)
+
+
+def _pairs(cfg: dict) -> list[tuple[str, str]]:
+    return [(o, d) for o in cfg["origins"] for d in cfg["destinations"]]
+
+
+def _number(text: str, low: float, high: float) -> float:
+    try:
+        value = float(text.replace(",", ".").rstrip("%€"))
+    except ValueError:
+        raise ValueError(f"«{text}» no es un número") from None
+    if not low <= value <= high:
+        raise ValueError(f"tiene que estar entre {low:g} y {high:g}")
+    return int(value) if value == int(value) else value
+
+
+def _date(text: str) -> dt.date:
+    try:
+        return dt.date.fromisoformat(text)
+    except ValueError:
+        raise ValueError(f"«{text}» no es una fecha válida: escríbela como 2027-05-14") from None
+
+
+# ---------------------------------------------------------------- commands: return (text, keyboard)
+
+def trip(args: list[str]) -> tuple[str, list]:
+    tail = ""
+    if args:
+        field, values = args[0].lower(), args[1:]
+        if field == "fechas" and len(values) in (1, 2):
+            out, back = _date(values[0]), _date(values[1]) if len(values) == 2 else None
+            if out < dt.date.today():
+                raise ValueError("la fecha de ida ya pasó")
+            if back and back < out:
+                raise ValueError("la vuelta es antes que la ida")
+            update_config(lambda c: c.update(dates={"outbound": out, "return": back}))
+            cfg = load_config()
+            tail = _tracking_links(cfg, _pairs(cfg))
+        elif field == "margen" and len(values) == 1:
+            days = None if values[0].lower() in OFF else int(_number(values[0], 0, 365))
+            update_config(lambda c: c.update(flex_days=days))
+        elif field == "pasajeros" and len(values) == 1:
+            people = int(_number(values[0], 1, 9))
+            update_config(lambda c: c.update(passengers=people))
+        else:
+            raise ValueError("no entiendo el cambio")
+    cfg = load_config()
+    flex = "cualquier fecha" if cfg["flex_days"] is None else f"salidas a ±{cfg['flex_days']} días"
+    return (f"{'✅ Guardado' if args else '🧳 <b>Tu viaje</b>'}\n🗓 {_dates(cfg)}\n↔️ Avisos de {flex}\n"
+            f"👥 Pasajeros: {cfg['passengers']}{tail or chr(10) * 2 + TRIP_USAGE}"), []
+
+
+def routes(args: list[str]) -> tuple[str, list]:
+    tail = ""
+    if args:
+        side, code = SIDES.get(args[0].lower()), args[1].upper() if len(args) > 1 else ""
+        names = [n.strip() for n in " ".join(args[2:]).split(",") if n.strip()]
+        if not side or not re.fullmatch(r"[A-Z]{3}", code) or not names:
+            raise ValueError("falta algo: origen o destino, el código de 3 letras y el nombre de la ciudad")
+        if any(len(n) < 3 for n in names):
+            raise ValueError("el nombre de la ciudad es demasiado corto")
+
+        def add(c):
+            if code in c["origins"] + c["destinations"]:
+                raise ValueError(f"{code} ya está en tus rutas")
+            c[side].append(code)
+            c.setdefault("cities", {})[code] = names
+        update_config(add)
+        cfg = load_config()
+        tail = _tracking_links(cfg, [p for p in _pairs(cfg) if code in p])
+    cfg = load_config()
+    lines, keyboard = [f"✅ Añadido {code}" if args else "🗺 <b>Tus rutas</b>"], []
+    for label, side in SIDES.items():
+        lines.append(f"<b>{'Desde' if label == 'origen' else 'Hasta'}</b>: " + ", ".join(
+            f"{c} ({html.escape(cfg['cities'][c][0])})" for c in cfg[side]))
+        keyboard += [{"text": f"🗑 {c}", "callback_data": f"rt:d:{label}:{c}"} for c in cfg[side]]
+    return "\n".join(lines) + (tail or f"\n\n{ROUTES_USAGE}"), [keyboard[i:i + 4] for i in range(0, len(keyboard), 4)]
+
+
+def remove_airport(label: str, code: str) -> str:
+    def drop(c):
+        if code not in c[SIDES[label]]:
+            raise ValueError("ya no estaba")
+        if len(c[SIDES[label]]) == 1:
+            raise ValueError(f"es tu único {label}: añade otro antes de borrarlo")
+        c[SIDES[label]].remove(code)
+        c.get("cities", {}).pop(code, None)
+    update_config(drop)
+    return f"🗑 Borrado {code}"
+
+
+def alerts(args: list[str]) -> tuple[str, list]:
+    if args:
+        if len(args) != 2:
+            raise ValueError("no entiendo el cambio")
+        field, value = args[0].lower(), args[1]
+        off = value.lower() in OFF
+        if field in ("maximo", "máximo", "debajo"):
+            key = "notify_below" if field == "debajo" else "max_price_per_person"
+            price = None if off else _number(value, 1, 100000)
+            update_config(lambda c: c.update({key: price}))
+        elif field == "bajada":
+            pct = _number(value, 0, 90)
+            update_config(lambda c: c.update(min_drop_pct=pct))
+        elif field == "moneda":
+            currency = None if off or value.upper() == source.CURRENCY else value.upper()
+            if currency and (not re.fullmatch(r"[A-Z]{3}", currency) or agent.rate(currency) is None):
+                raise ValueError(f"no encuentro el cambio de «{value}» (ejemplos: MXN, USD, GBP)")
+            update_config(lambda c: c.update(convert_to=currency))
+        else:
+            raise ValueError("no entiendo el cambio")
+    cfg = load_config()
+    price = lambda v: _money(v) if v is not None else "no"
+    return (f"{'✅ Guardado' if args else '🔔 <b>Tus avisos</b>'}\n"
+            f"· Precio máximo por persona: {price(cfg['max_price_per_person'])}\n"
+            f"· Bajada mínima: {cfg['min_drop_pct']:g} %\n"
+            f"· Fechas nuevas por debajo de: {price(cfg['notify_below'])}\n"
+            f"· Moneda extra: {cfg.get('convert_to') or 'no'}\n\n{ALERTS_USAGE}"), []
+
+
+def prices(args: list[str]) -> tuple[str, list]:
+    cfg, con = load_config(), store.connect(db_path())
+    try:
+        lines = [f"💶 <b>Mejor precio visto</b> por persona, saliendo cerca de tus fechas\n🗓 {_dates(cfg)}"]
+        for o, d in _pairs(cfg):
+            best = store.best(con, o, d, cfg["dates"].get("outbound"))
+            if not best:
+                lines.append(f"\n<b>{o} → {d}</b>: aún sin datos")
+                continue
+            price, seen_at, out, back = best
+            out, back = dt.date.fromisoformat(out), dt.date.fromisoformat(back) if back else None
+            lines.append(f"\n<b>{o} → {d}</b>: {_money(price)} · visto el {dt.date.fromisoformat(seen_at[:10]):%d/%m}\n"
+                         f'<a href="{html.escape(google_flights(o, d, out, back))}">{agent._day(out, False)}'
+                         + (f" → {agent._day(back, False)}" if back else "") + "</a>")
+    finally:
+        con.close()
+    return "\n".join(lines), []
+
+
+def check_now(args: list[str]) -> tuple[str, list]:
+    try:
+        sent = agent.run(load_config())
+    except source.SourceError as e:
+        return f"⚠️ No pude leer el correo: {html.escape(str(e))}", []
+    if sent is None:
+        return "Ya hay una revisión en marcha.", []
+    return (f"🔎 Revisado: {len(sent)} aviso{'s' if len(sent) != 1 else ''}." if sent
+            else "🔎 Revisado: nada nuevo que avisar. /precios para ver los mejores."), []
+
+
+HANDLERS = {"/viaje": (trip, TRIP_USAGE), "/rutas": (routes, ROUTES_USAGE), "/avisos": (alerts, ALERTS_USAGE),
+            "/precios": (prices, ""), "/revisar": (check_now, "")}
+
+
+# ---------------------------------------------------------------- Telegram
+
+def _call(method: str, payload: dict, timeout: int = 30):
+    """The API `result`, or None with the reason in notify.last_error (never the URL: it carries the token)."""
+    try:
+        r = requests.post(f"https://api.telegram.org/bot{env('TELEGRAM_BOT_TOKEN')}/{method}", json=payload, timeout=timeout)
+        if r.ok:
+            return r.json().get("result")
+        notify.last_error = ("another program or a webhook is reading this bot: use a bot only for flight-radar"
+                             if r.status_code == 409 else notify._reason(r=r))
+    except (requests.RequestException, ValueError) as e:
+        notify.last_error = notify._reason(e)
+    return None
+
+
+def _ours(message: dict) -> bool:
+    thread = env("TELEGRAM_THREAD_ID")
+    return (str(message.get("chat", {}).get("id")) == env("TELEGRAM_CHAT_ID")
+            and (not thread or str(message.get("message_thread_id")) == thread))
+
+
+def handle_update(update: dict, send=notify.telegram, call=_call) -> None:
+    if "callback_query" in update:
+        return _on_button(update["callback_query"], call)
+    message = update.get("message") or {}
+    if not _ours(message):
+        return
+    words = (message.get("text") or "").split()
+    if not words:
+        return
+    command = "/" + words[0].split("@")[0].lower().lstrip("/")
+    if command in ("/ayuda", "/help", "/start"):
+        send(HELP)
+    elif command in HANDLERS and (words[0].startswith("/") or len(words) == 1):      # «precios» = /precios
+        handler, usage = HANDLERS[command]
+        try:
+            text, keyboard = handler(words[1:])
+        except ValueError as e:
+            text, keyboard = f"⚠️ {html.escape(str(e))}" + (f"\n\n{usage}" if usage else ""), []
+        send(text, keyboard=keyboard)
+    else:
+        send("No conozco ese comando. /ayuda")
+
+
+def _on_button(query: dict, call) -> None:
+    """rt:d = ask, rt:y = delete, rt:n = back to the list."""
+    message, toast = query.get("message") or {}, ""
+    parts = (query.get("data") or "").split(":")
+    if not _ours(message) or parts[0] != "rt":
+        call("answerCallbackQuery", {"callback_query_id": query["id"]})
+        return
+    action, label, code = (parts[1:] + ["", "", ""])[:3]
+    if action == "d" and label in SIDES:
+        text, keyboard = (f"¿Borro <b>{html.escape(code)}</b> de tus rutas? El historial de precios se queda.",
+                          [[{"text": "🗑 Sí, borrar", "callback_data": f"rt:y:{label}:{code}"},
+                            {"text": "↩️ No", "callback_data": "rt:n"}]])
+    else:
+        if action == "y" and label in SIDES:
+            try:
+                toast = remove_airport(label, code)
+            except ValueError as e:
+                toast = f"⚠️ {e}"
+        text, keyboard = routes([])
+    call("answerCallbackQuery", {"callback_query_id": query["id"], "text": toast[:190]})
+    call("editMessageText", {"chat_id": message["chat"]["id"], "message_id": message["message_id"], "text": text,
+                             "parse_mode": "HTML", "disable_web_page_preview": True,
+                             "reply_markup": {"inline_keyboard": keyboard}})
+
+
+def run() -> None:
+    if not env("TELEGRAM_BOT_TOKEN") or not env("TELEGRAM_CHAT_ID"):
+        raise SystemExit("TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID missing in .env")
+    _call("setMyCommands", {"commands": [{"command": c, "description": d} for c, d in COMMANDS]})
+    log.info("Bot started")
+    offset = 0
+    while True:
+        updates = _call("getUpdates", {"offset": offset, "timeout": 50,
+                                       "allowed_updates": ["message", "callback_query"]}, timeout=65)
+        if updates is None:
+            log.warning("Telegram: %s", notify.last_error)
+            time.sleep(15)
+            continue
+        for update in updates:
+            offset = update["update_id"] + 1
+            try:
+                handle_update(update)
+            except Exception as e:          # one bad message must not stop the bot
+                log.error("Update failed: %s", type(e).__name__)
+                notify.telegram("⚠️ Algo falló con ese mensaje. Mira los registros del bot.")

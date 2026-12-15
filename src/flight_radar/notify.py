@@ -1,6 +1,6 @@
 """Telegram notifications: one retry and a plain-language reason on failure, never logging the URL with the token.
 
-Only SENDS (sendMessage). It never reads the bot (getUpdates), so it does not compete with any listener.
+Only SENDS (sendMessage). Reading the bot (commands and buttons) is bot.py's job.
 """
 import time
 
@@ -42,7 +42,7 @@ def _send(payload: dict) -> bool:
     return False
 
 
-def telegram(text: str, silent: bool = False) -> bool:
+def telegram(text: str, silent: bool = False, keyboard: list | None = None) -> bool:
     """Sends `text` as Telegram HTML: callers escape anything that is not markup."""
     global last_error
     if not env("TELEGRAM_BOT_TOKEN") or not env("TELEGRAM_CHAT_ID"):
@@ -51,6 +51,7 @@ def telegram(text: str, silent: bool = False) -> bool:
     return all(_send({"chat_id": env("TELEGRAM_CHAT_ID"), "text": text[i:i + LIMIT],
                       "parse_mode": "HTML", "disable_web_page_preview": True,
                       "disable_notification": silent,
+                      **({"reply_markup": {"inline_keyboard": keyboard}} if keyboard else {}),
                       # Group with topics: the topic number (empty = private chat or plain group)
                       **({"message_thread_id": env("TELEGRAM_THREAD_ID")} if env("TELEGRAM_THREAD_ID") else {})})
                for i in range(0, len(text), LIMIT))

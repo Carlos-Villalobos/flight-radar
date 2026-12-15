@@ -1,11 +1,13 @@
 """One check: read the Google Flights alerts, store the history and decide what to notify. Runs and exits (systemd)."""
 import datetime as dt
+import fcntl
 import html
 import logging
 
 import requests
 
 from flight_radar import notify, source, store
+from flight_radar.config import db_path
 from flight_radar.source import Offer
 
 log = logging.getLogger("flight_radar")
@@ -120,3 +122,19 @@ def check(cfg: dict, con, read=source.read, send=notify.telegram) -> list[str]:
             sent.append(text)
     store.save(con, [o for o in offers if o not in best.values()], source.CURRENCY)  # keep every email as seen
     return sent
+
+
+def run(cfg: dict) -> list[str] | None:
+    """One check with its own connection. None if another one is running (the timer and /revisar may coincide, and
+    both would notify the same email). Raises SourceError when the mailbox cannot be read."""
+    con = store.connect(db_path())
+    try:
+        with open(db_path().with_name("check.lock"), "w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return None
+            offers = source.read(cfg)
+            return check(cfg, con, read=lambda _: offers)
+    finally:
+        con.close()

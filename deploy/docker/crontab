@@ -1,0 +1,5 @@
+# Same schedule as the systemd timer (TZ time, Madrid by default). Output: `docker compose logs cron`.
+SHELL=/bin/sh
+PATH=/usr/local/bin:/usr/bin:/bin
+20 9,15 * * * root cd /app && python -m flight_radar check > /proc/1/fd/1 2>&1
+40 20 * * *   root cd /app && python -m flight_radar check > /proc/1/fd/1 2>&1

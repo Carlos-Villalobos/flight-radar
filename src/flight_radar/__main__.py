@@ -1,4 +1,4 @@
-"""CLI: python -m flight_radar check | history | test-telegram | serve"""
+"""CLI: python -m flight_radar check | history | test-telegram | serve | bot"""
 import argparse
 import logging
 
@@ -8,7 +8,7 @@ from flight_radar.config import db_path, load_config
 
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="flight_radar")
-    p.add_argument("command", choices=["check", "history", "test-telegram", "serve"])
+    p.add_argument("command", choices=["check", "history", "test-telegram", "serve", "bot"])
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = load_config()
@@ -18,11 +18,18 @@ def main(argv=None) -> None:
     if args.command == "serve":
         from flight_radar import api
         return api.serve()
-    con = store.connect(db_path())
+    if args.command == "bot":
+        from flight_radar import bot
+        return bot.run()
     if args.command == "check":
-        sent = agent.check(cfg, con)
-        print(f"Check finished: {len(sent)} notification(s)")
+        try:
+            sent = agent.run(cfg)
+        except source.SourceError as e:
+            logging.error("%s", e)
+            sent = []
+        print("Another check is running" if sent is None else f"Check finished: {len(sent)} notification(s)")
     else:
+        con = store.connect(db_path())
         for o in cfg["origins"]:
             for d in cfg["destinations"]:
                 print(f"{o} → {d}")
