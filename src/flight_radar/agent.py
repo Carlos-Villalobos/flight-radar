@@ -80,7 +80,7 @@ def near_trip(o: Offer, cfg: dict) -> bool:
     return trip is None or flex is None or abs((o.outbound - trip).days) <= flex
 
 
-def check(cfg: dict, con, read=source.read, send=notify.telegram) -> list[str]:
+def check(cfg: dict, con, read=source.read, send=notify.alert) -> list[str]:
     """Read new alerts, store them and notify drops. Returns the notifications.
 
     Same route and dates seen before → notify a drop of min_drop_pct. New dates → notify only if cheaper than

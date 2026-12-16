@@ -3,7 +3,7 @@ import argparse
 import logging
 
 from flight_radar import agent, notify, source, store
-from flight_radar.config import db_path, load_config
+from flight_radar.config import db_path, env, load_config
 
 
 def main(argv=None) -> None:
@@ -14,6 +14,8 @@ def main(argv=None) -> None:
     cfg = load_config()
     if args.command == "test-telegram":
         ok = notify.telegram("✅ flight-radar: Telegram connection OK", silent=True)
+        if ok and (env("ALERTS_BOT_TOKEN") or env("ALERTS_THREAD_ID")):
+            ok = notify.alert("✅ flight-radar: price alerts will arrive here")
         raise SystemExit(0 if ok else f"Telegram failed: {notify.last_error}")
     if args.command == "serve":
         from flight_radar import api

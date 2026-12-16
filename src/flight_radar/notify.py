@@ -24,9 +24,8 @@ def _reason(e: Exception | None = None, r=None) -> str:
     return type(e).__name__ if e else "unknown reason"
 
 
-def _send(payload: dict) -> bool:
+def _send(payload: dict, token: str) -> bool:
     global last_error
-    token = env("TELEGRAM_BOT_TOKEN")
     for attempt in range(2):
         try:
             r = requests.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload, timeout=60)
@@ -42,10 +41,20 @@ def _send(payload: dict) -> bool:
     return False
 
 
-def telegram(text: str, silent: bool = False, keyboard: list | None = None) -> bool:
+def alert(text: str) -> bool:
+    """A price alert. It can go to another chat: through another bot (ALERTS_BOT_TOKEN) or to another topic
+    (ALERTS_THREAD_ID). Empty = the bot's own chat. Sending never clashes with the program that reads that bot."""
+    token = env("ALERTS_BOT_TOKEN")
+    return telegram(text, token=token, thread=env("ALERTS_THREAD_ID") or (None if token else env("TELEGRAM_THREAD_ID")))
+
+
+def telegram(text: str, silent: bool = False, keyboard: list | None = None, token: str | None = None,
+             thread: str | None = "") -> bool:
     """Sends `text` as Telegram HTML: callers escape anything that is not markup."""
     global last_error
-    if not env("TELEGRAM_BOT_TOKEN") or not env("TELEGRAM_CHAT_ID"):
+    token = token or env("TELEGRAM_BOT_TOKEN")
+    thread = env("TELEGRAM_THREAD_ID") if thread == "" else thread
+    if not token or not env("TELEGRAM_CHAT_ID"):
         last_error = "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID missing in .env"
         return False
     return all(_send({"chat_id": env("TELEGRAM_CHAT_ID"), "text": text[i:i + LIMIT],
@@ -53,5 +62,5 @@ def telegram(text: str, silent: bool = False, keyboard: list | None = None) -> b
                       "disable_notification": silent,
                       **({"reply_markup": {"inline_keyboard": keyboard}} if keyboard else {}),
                       # Group with topics: the topic number (empty = private chat or plain group)
-                      **({"message_thread_id": env("TELEGRAM_THREAD_ID")} if env("TELEGRAM_THREAD_ID") else {})})
+                      **({"message_thread_id": thread} if thread else {})}, token)
                for i in range(0, len(text), LIMIT))

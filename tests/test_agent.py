@@ -143,9 +143,18 @@ def test_telegram_sends_to_topic(monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t")
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "-100")
     monkeypatch.setenv("TELEGRAM_THREAD_ID", "6")
-    monkeypatch.setattr(notify, "_send", lambda payload: sent.append(payload) or True)
+    monkeypatch.setattr(notify, "_send", lambda payload, token: sent.append({**payload, "token": token}) or True)
     assert notify.telegram("hola")
     assert sent[0]["message_thread_id"] == "6"
+    monkeypatch.delenv("ALERTS_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("ALERTS_THREAD_ID", raising=False)
+    assert notify.alert("same chat") and (sent[1]["token"], sent[1]["message_thread_id"]) == ("t", "6")
+    monkeypatch.setenv("ALERTS_THREAD_ID", "9")
+    assert notify.alert("other topic") and (sent[2]["token"], sent[2]["message_thread_id"]) == ("t", "9")
+    monkeypatch.delenv("ALERTS_THREAD_ID")
+    monkeypatch.setenv("ALERTS_BOT_TOKEN", "other")                                # private chat of another bot
+    assert notify.alert("other bot") and sent[3]["token"] == "other" and "message_thread_id" not in sent[3]
+    assert notify.telegram("a reply") and (sent[4]["token"], sent[4]["message_thread_id"]) == ("t", "6")
 
 
 def test_api_reads_history_and_summary(tmp_path, monkeypatch):

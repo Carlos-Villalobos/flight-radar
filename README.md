@@ -61,6 +61,9 @@ The original Spanish commands still work (`/viaje fechas â€¦`, `/rutas origen â€
 In a group, everyone in it can use the bot. With topics, the chat id starts with `-100` and `TELEGRAM_THREAD_ID` is
 the topic number.
 
+To get the price alerts in the chat of another bot of yours (for example job-radar's), put that bot's token in `.env` as
+`ALERTS_BOT_TOKEN`. In a group with topics, set `ALERTS_THREAD_ID` instead. Commands still go to this bot.
+
 #### Gmail
 
 Create an **app password** at myaccount.google.com/apppasswords (it needs 2-step verification). Mail is read in
