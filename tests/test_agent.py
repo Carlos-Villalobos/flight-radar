@@ -169,6 +169,14 @@ def test_api_reads_history_and_summary(tmp_path, monkeypatch):
     code, data = api.route("/resumen", {})
     gdl = data[0]
     assert code == 200 and (gdl["minimo_historico"], gdl["ultimo"]["price"], gdl["cambio"]) == (850, 850, -50)
+    assert gdl["minimo"] == gdl["minimo_para_tu_viaje"] and gdl["minimo"]["outbound"] == gdl["ultimo"]["outbound"] == "2027-06-11"
+    far = Offer("GDL", "MAD", dt.date(2027, 2, 7), dt.date(2027, 2, 16), 623, "", None, "https://x", "")
+    store.save(con, [far], "EUR", dt.datetime(2026, 11, 3, tzinfo=dt.timezone.utc))      # cheaper, but for February
+    gdl = api.route("/resumen", {})[1][0]
+    assert (gdl["minimo"]["price"], gdl["minimo"]["outbound"]) == (623, "2027-02-07")
+    assert (gdl["minimo_para_tu_viaje"]["price"], gdl["minimo_para_tu_viaje"]["seen_at"][:10]) == (850, "2026-11-02")
+    con.execute("DELETE FROM prices WHERE price = 623")
+    con.commit()
     assert data[1]["ultimo"] is None                                   # QRO: nothing seen yet
     assert [h["price"] for h in api.route("/historial", {"origen": ["gdl"], "destino": ["mad"]})[1]] == [850, 900]
     assert api.route("/nope", {})[0] == 404

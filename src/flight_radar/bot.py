@@ -248,7 +248,8 @@ def handle_update(update: dict, send=notify.telegram, call=_call) -> None:
     if not _ours(message):
         return
     words = (message.get("text") or "").split()
-    if not words:
+    group = env("TELEGRAM_CHAT_ID", "").startswith("-")     # other bots may share it: only its own /commands
+    if not words or (group and not words[0].startswith("/")):
         return
     command = "/" + words[0].split("@")[0].lower().lstrip("/")
     command = ALIASES.get(command, command)
@@ -261,7 +262,7 @@ def handle_update(update: dict, send=notify.telegram, call=_call) -> None:
         except ValueError as e:
             text, keyboard = f"⚠️ {html.escape(str(e))}" + (f"\n\n{usage}" if usage else ""), []
         send(text, keyboard=keyboard)
-    else:
+    elif not group:
         send("I don't know that command. /help")
 
 

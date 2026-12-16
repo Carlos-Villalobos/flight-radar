@@ -3,7 +3,8 @@
 Requires the X-Flight-Radar-Token header = FLIGHT_API_TOKEN. Port 8766: keep it closed in the firewall;
 only n8n (Docker, via host.docker.internal) needs to reach it. The database is opened read-only.
 
-  GET /resumen                               every route: lowest ever, latest best price and change
+  GET /resumen                               every route: lowest ever, lowest for trips leaving near your dates,
+                                             latest best price and change (each with its travel dates)
   GET /historial?origen=GDL&destino=MAD&n=10 best price per check, newest first
   GET /ofertas?destino=MAD&n=10              latest offers seen (dates, airline, stops, link)
   GET /enlace?origen=MAD&destino=LIS&ida=2027-03-15&vuelta=2027-03-22&flex=3
@@ -16,6 +17,7 @@ import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from flight_radar import store
 from flight_radar.config import db_path, env, load_config
 
 PORT = 8766
@@ -28,9 +30,14 @@ def _db() -> sqlite3.Connection:
 
 
 def historial(con, origen: str, destino: str, n: int = 10) -> list[dict]:
-    rows = con.execute("SELECT seen_at, MIN(price) AS price, currency FROM prices WHERE origin=? AND destination=? "
+    # SQLite: with a single MIN(), the other columns come from the row of that minimum
+    rows = con.execute("SELECT seen_at, MIN(price) AS price, currency, outbound, inbound FROM prices WHERE origin=? AND destination=? "
                        "GROUP BY seen_at ORDER BY seen_at DESC LIMIT ?", (origen, destino, n)).fetchall()
     return [dict(r) for r in rows]
+
+
+def _best(row) -> dict | None:
+    return dict(zip(("price", "seen_at", "outbound", "inbound"), row)) if row else None
 
 
 def resumen(con, cfg: dict) -> list[dict]:
@@ -38,8 +45,9 @@ def resumen(con, cfg: dict) -> list[dict]:
     for o in cfg["origins"]:
         for d in cfg["destinations"]:
             last = historial(con, o, d, 2)
-            (low,) = con.execute("SELECT MIN(price) FROM prices WHERE origin=? AND destination=?", (o, d)).fetchone()
-            out.append({"origen": o, "destino": d, "minimo_historico": low,
+            low, trip = store.best(con, o, d), cfg["dates"].get("outbound")
+            out.append({"origen": o, "destino": d, "minimo_historico": low[0] if low else None, "minimo": _best(low),
+                        "minimo_para_tu_viaje": _best(store.best(con, o, d, trip)) if trip else None,
                         "ultimo": last[0] if last else None,
                         "cambio": round(last[0]["price"] - last[1]["price"], 2) if len(last) == 2 else None})
     return out

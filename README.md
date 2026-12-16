@@ -64,6 +64,9 @@ the topic number.
 To get the price alerts in the chat of another bot of yours (for example job-radar's), put that bot's token in `.env` as
 `ALERTS_BOT_TOKEN`. In a group with topics, set `ALERTS_THREAD_ID` instead. Commands still go to this bot.
 
+Several bots can also share one group or topic: set the same `TELEGRAM_THREAD_ID` in all of them. In a group this bot
+answers only its own `/commands` and stays silent with the rest.
+
 #### Gmail
 
 Create an **app password** at myaccount.google.com/apppasswords (it needs 2-step verification). Mail is read in

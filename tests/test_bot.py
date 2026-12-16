@@ -111,3 +111,9 @@ def test_original_spanish_commands_still_work(trip):
     press("rt:y:origen:MTY")                                                       # a button of an old message
     assert "MTY" not in config.load_config()["origins"]
     assert "Best price" in say("precios")[0] and "/trip" in say("/ayuda")[0]
+
+
+def test_in_a_group_it_leaves_other_bots_commands_and_chat_alone(trip, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "-100")
+    assert "Your trip" in say("/trip", "-100")[0] and "/trip" in say("/help", "-100")[0]
+    assert say("/pending", "-100") is None and say("prices", "-100") is None and say("hello", "-100") is None
